@@ -1,0 +1,4 @@
+VERSION ANDROID
+Envoyer tout le contenu de ce dossier a la racine du depot GitHub (y compris .github/workflows/apk.yml).
+Puis onglet Actions > Run workflow > telecharger l'APK. Secret DEBUG_KEYSTORE conserve.
+Facultatif : fichier vide widget.on a la racine pour le widget.
