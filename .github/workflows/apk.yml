@@ -166,3 +166,68 @@ jobs:
                 }
               } catch (Exception ex) { }
               call.resolve();
+            }
+          }
+          EOF
+          sed -i 's/registerPlugin(BioPlugin.class);/registerPlugin(BioPlugin.class); registerPlugin(IncPlugin.class);/' $D/MainActivity.java
+          sed -i '0,/<\/activity>/s//<intent-filter><action android:name="android.intent.action.SEND"\/><category android:name="android.intent.category.DEFAULT"\/><data android:mimeType="text\/plain"\/><\/intent-filter><\/activity>/' android/app/src/main/AndroidManifest.xml
+      - name: Widget ecran d'accueil (actif si le fichier widget.on existe a la racine du depot)
+        if: ${{ hashFiles('widget.on') != '' }}
+        run: |
+          D=android/app/src/main/java/fr/planning/perso
+          R=android/app/src/main/res
+          mkdir -p $R/layout $R/xml $R/drawable
+          cat > $D/WidgetProvider.java <<'EOF'
+          package fr.planning.perso;
+          import android.app.PendingIntent;
+          import android.appwidget.AppWidgetManager;
+          import android.appwidget.AppWidgetProvider;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.widget.RemoteViews;
+          public class WidgetProvider extends AppWidgetProvider {
+            @Override
+            public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+              String t = c.getSharedPreferences("planning_widget", 0).getString("txt", "Ouvrez Planning pour afficher vos événements.");
+              Intent li = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+              PendingIntent pi = PendingIntent.getActivity(c, 0, li, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+              for (int id : ids) {
+                RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.planning_widget);
+                v.setTextViewText(R.id.wtxt, t);
+                v.setOnClickPendingIntent(R.id.wroot, pi);
+                m.updateAppWidget(id, v);
+              }
+            }
+          }
+          EOF
+          cat > $R/layout/planning_widget.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/wroot" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_bg">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Planning" android:textColor="#9bb4ff" android:textSize="12sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/wtxt" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="13sp" android:lineSpacingExtra="2dp"/>
+          </LinearLayout>
+          EOF
+          cat > $R/drawable/widget_bg.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+            <solid android:color="#E6182030"/>
+            <corners android:radius="16dp"/>
+          </shape>
+          EOF
+          cat > $R/xml/planning_widget_info.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="250dp" android:minHeight="110dp" android:updatePeriodMillis="1800000" android:initialLayout="@layout/planning_widget" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"/>
+          EOF
+          sed -i 's#</application>#<receiver android:name=".WidgetProvider" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/planning_widget_info"/></receiver></application>#' android/app/src/main/AndroidManifest.xml
+      - run: npx cap sync android
+      - name: Cle de signature fixe (mises a jour sans desinstaller)
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$KS" ]; then mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore; else echo "Secret DEBUG_KEYSTORE absent : cle aleatoire"; fi
+      - run: ./gradlew assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: planning-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
